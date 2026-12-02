@@ -548,8 +548,6 @@ export function TasksTab({ projectId, project: projectProp }: TasksTabProps) {
                 await taskService.moveTask({
                     projectId,
                     taskId: movedId,
-                    targetListId: listId,
-                    targetParentTaskId: parentTaskId,
                     referenceTaskId: n.referenceId,
                     isAbove: n.isAbove,
                 });
@@ -578,26 +576,24 @@ export function TasksTab({ projectId, project: projectProp }: TasksTabProps) {
 
     // Drag & drop across lists / parents, or nesting a task as a subtask (PUT /task/move)
     const handleMoveTask = async (p: {
-        taskId: string; targetListId: string; targetParentTaskId: string | null;
-        referenceTaskId: string; isAbove: boolean;
+        taskId: string; referenceTaskId?: string; isAbove?: boolean;
+        targetListId?: string; targetParentTaskId?: string;
     }): Promise<void> => {
         const t = toast.loading('Moving task…');
         try {
-            await taskService.moveTask({
-                projectId,
-                taskId: p.taskId,
-                targetListId: p.targetListId,
-                targetParentTaskId: p.targetParentTaskId,
-                referenceTaskId: p.referenceTaskId,
-                isAbove: p.isAbove,
-            });
+            // position mode (referenceTaskId) vs append mode (targetListId / targetParentTaskId) - never mix
+            await taskService.moveTask(
+                p.referenceTaskId
+                    ? { projectId, taskId: p.taskId, referenceTaskId: p.referenceTaskId, isAbove: !!p.isAbove }
+                    : { projectId, taskId: p.taskId, targetListId: p.targetListId, targetParentTaskId: p.targetParentTaskId },
+            );
             // tree changed shape (parent / list) -> reload it from the server
             const response = await projectApiService.getProjectById(projectId);
             dispatch(setProjectData({
                 projectId: String(response.data.projectId),
                 lists: response.data.lists || [],
             }));
-            toast.success(p.targetParentTaskId ? 'Task moved' : 'Task moved to list', { id: t });
+            toast.success('Task moved', { id: t });
         } catch (error) {
             console.error(error);
             toast.dismiss(t);

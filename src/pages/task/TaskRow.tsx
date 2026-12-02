@@ -14,6 +14,10 @@ const STATUS_CFG: Record<string, { label: string; badge: string; dot: string }> 
   TODO: { label: 'To Do', badge: 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-500/20 dark:text-slate-200 dark:border-slate-500/40', dot: 'bg-slate-500' },
   OPEN: { label: 'Open', badge: 'bg-cyan-100 text-cyan-800 border-cyan-300 dark:bg-cyan-500/20 dark:text-cyan-200 dark:border-cyan-500/40', dot: 'bg-cyan-600' },
   IN_PROGRESS: { label: 'In Progress', badge: 'bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-500/20 dark:text-blue-200 dark:border-blue-500/40', dot: 'bg-blue-600' },
+  IN_PROGRESS_BY_CLIENT: { label: 'In Progress By Client', badge: 'bg-sky-100 text-sky-800 border-sky-300 dark:bg-sky-500/20 dark:text-sky-200 dark:border-sky-500/40', dot: 'bg-sky-600' },
+  TO_BE_TESTED_BY_CLIENT: { label: 'To Be Tested By Client', badge: 'bg-purple-100 text-purple-800 border-purple-300 dark:bg-purple-500/20 dark:text-purple-200 dark:border-purple-500/40', dot: 'bg-purple-600' },
+  ON_HOLD_BY_CLIENT: { label: 'On Hold By Client', badge: 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-500/20 dark:text-amber-200 dark:border-amber-500/40', dot: 'bg-amber-600' },
+  DELAYED_BY_CLIENT: { label: 'Delayed By Client', badge: 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-500/20 dark:text-rose-200 dark:border-rose-500/40', dot: 'bg-rose-600' },
   IN_REVIEW: { label: 'In Review', badge: 'bg-indigo-100 text-indigo-800 border-indigo-300 dark:bg-indigo-500/20 dark:text-indigo-200 dark:border-indigo-500/40', dot: 'bg-indigo-600' },
   TO_BE_TESTED: { label: 'To Be Tested', badge: 'bg-violet-100 text-violet-800 border-violet-300 dark:bg-violet-500/20 dark:text-violet-200 dark:border-violet-500/40', dot: 'bg-violet-600' },
   ON_HOLD: { label: 'On Hold', badge: 'bg-orange-100 text-orange-800 border-orange-300 dark:bg-orange-500/20 dark:text-orange-200 dark:border-orange-500/40', dot: 'bg-orange-600' },
@@ -104,6 +108,8 @@ export function TaskRow({
   const level = LEVELS[Math.min(depth, LEVELS.length) - 1];
   // drag-over feedback: top/bottom edge = place as sibling, middle = nest as subtask
   const [dropZone, setDropZone] = useState<DropZone | null>(null);
+  // row is draggable only while the grip handle is pressed
+  const [dragArmed, setDragArmed] = useState(false);
   const zoneOf = (e: React.DragEvent): DropZone => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const f = (e.clientY - r.top) / r.height;
@@ -118,7 +124,7 @@ export function TaskRow({
   return (
     <>
       <tr
-        draggable
+        draggable={dragArmed}
         onClick={e => {
           if (!e.currentTarget.contains(e.target as Node)) return; // bubbled up from a portal (status popover etc.)
           if ((e.target as HTMLElement).closest('button,a,input,select,textarea,[role="menuitem"],[role="combobox"]')) return;
@@ -139,9 +145,9 @@ export function TaskRow({
           setDropZone(null);
           onDrop(e, taskIdStr, z === 'above', taskListId, task.parentTaskId ? String(task.parentTaskId) : null, z);
         }}
-        onDragEnd={() => setDropZone(null)}
+        onDragEnd={() => { setDropZone(null); setDragArmed(false); }}
         className={cn(
-          'group border-b border-border/60 cursor-grab transition-colors hover:bg-primary/[0.05]',
+          'group border-b border-border/60 transition-colors hover:bg-primary/[0.05]',
           level.row,
           dropZone === 'above' && '[&>td]:shadow-[inset_0_3px_0_0_hsl(var(--primary))]',
           dropZone === 'below' && '[&>td]:shadow-[inset_0_-3px_0_0_hsl(var(--primary))]',
@@ -179,7 +185,14 @@ export function TaskRow({
                 <span className={cn('h-1.5 w-1.5 rounded-full', level.dot)} />
               </span>
             )}
-            <GripVertical size={13} className="text-muted-foreground/60 flex-shrink-0 group-hover:text-foreground transition-colors" />
+            <span
+              onMouseDown={() => setDragArmed(true)}
+              onMouseUp={() => setDragArmed(false)}
+              className="flex-shrink-0 cursor-grab active:cursor-grabbing"
+              title="Drag to move"
+            >
+              <GripVertical size={13} className="text-muted-foreground/60 group-hover:text-foreground transition-colors" />
+            </span>
             <button
               onClick={e => { e.stopPropagation(); onTaskClick?.(task); }}
               className={cn(

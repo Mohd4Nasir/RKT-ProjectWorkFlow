@@ -128,14 +128,17 @@ export const taskService = {
     return response.data;
   },
 
-  // PUT /task/move  (drag a task to another list / parent / position)
+  // PUT /task/move
+  //  Position mode: send referenceTaskId + isAbove only (backend derives list & parent from the reference task).
+  //  Append mode:   omit referenceTaskId; send targetListId (empty list / end of list)
+  //                 or targetParentTaskId (become last subtask of that task).
   moveTask: async (data: {
     projectId: number | string;
     taskId: number | string;
-    targetListId: number | string;
-    targetParentTaskId?: number | string | null;
-    referenceTaskId?: number | string;
+    referenceTaskId?: number | string | null;
     isAbove?: boolean;
+    targetListId?: number | string | null;
+    targetParentTaskId?: number | string | null;
   }) => {
     const response = await axiosInstance.put("/task/move", data);
     return response.data;

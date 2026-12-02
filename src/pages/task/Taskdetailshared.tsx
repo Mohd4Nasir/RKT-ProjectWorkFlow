@@ -24,7 +24,7 @@ export function normalizeStatus(status?: string): string {
   if (!status) return 'todo';
   const s = status.toUpperCase();
   if (s === 'DONE' || s === 'COMPLETED' || s === 'CLOSED') return 'done';
-  if (['IN_PROGRESS', 'IN_REVIEW', 'TO_BE_TESTED'].includes(s)) return 'in-progress';
+  if (['IN_PROGRESS', 'IN_PROGRESS_BY_CLIENT', 'IN_REVIEW', 'TO_BE_TESTED', 'TO_BE_TESTED_BY_CLIENT'].includes(s)) return 'in-progress';
   return 'todo';
 }
 

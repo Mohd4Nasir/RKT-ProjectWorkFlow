@@ -449,6 +449,11 @@ export function CommentsTab({ taskId, onCount }: { taskId: number; onCount: (n: 
         )}
       </div>
 
+      {/* new comment box sits on top, above the existing comments */}
+      <div className="border-b border-border pb-5">
+        <Composer allowFiles placeholder="Write a comment… paste a screenshot or drop files" submitLabel="Comment" busy={posting} onSubmit={add} note="Ctrl+Enter to post · Ctrl+V to paste images" />
+      </div>
+
       {loading ? (
         <ul className="space-y-4" aria-label="Loading comments">
           {[0, 1].map((i) => (
@@ -491,10 +496,6 @@ export function CommentsTab({ taskId, onCount }: { taskId: number; onCount: (n: 
         </ul>
       )}
 
-      {/* new comment goes below the existing ones */}
-      <div className="border-t border-border pt-5">
-        <Composer allowFiles placeholder="Write a comment… paste a screenshot or drop files" submitLabel="Comment" busy={posting} onSubmit={add} note="Ctrl+Enter to post · Ctrl+V to paste images" />
-      </div>
     </div>
   );
 }
