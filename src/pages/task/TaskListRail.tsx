@@ -3,7 +3,7 @@ import { AlertCircle, CheckCircle2, ChevronDown, ChevronRight, Circle, ListTodo,
 import { useAppSelector } from '@/store';
 import { SubTaskNode } from '@/types/taskTypes';
 import { cn } from '@/lib/utils';
-import { isTaskDone } from './taskUi';
+import { isTaskDone, normStatus, TASK_STATUSES } from './taskUi';
 
 interface Props {
   taskId: number;
@@ -23,10 +23,11 @@ function pathTo(nodes: SubTaskNode[], target: number, trail: number[] = []): num
 }
 
 /** keep a node if it, or anything below it, matches the query */
-function filterTree(nodes: SubTaskNode[], q: string): SubTaskNode[] {
+function filterTree(nodes: SubTaskNode[], q: string, status: string): SubTaskNode[] {
   return nodes.flatMap((n) => {
-    const kids = filterTree(n.subTask ?? [], q);
-    return n.taskTitle.toLowerCase().includes(q) || kids.length ? [{ ...n, subTask: kids }] : [];
+    const kids = filterTree(n.subTask ?? [], q, status);
+    const self = n.taskTitle.toLowerCase().includes(q) && (!status || normStatus(n.taskStatus) === status);
+    return self || kids.length ? [{ ...n, subTask: kids }] : [];
   });
 }
 
@@ -114,6 +115,7 @@ function Row({
 export function TaskListRail({ taskId, listId, onSelect, onCollapse }: Props) {
   const lists = useAppSelector((s) => s.tasks.lists || []);
   const [q, setQ] = useState('');
+  const [status, setStatus] = useState(''); // '' = all statuses
   const [open, setOpen] = useState<Set<number>>(new Set());
 
   // list the open task lives in, unless the user browses another one from the dropdown
@@ -136,7 +138,8 @@ export function TaskListRail({ taskId, listId, onSelect, onCollapse }: Props) {
   }, [taskId, tasks]);
 
   const query = q.trim().toLowerCase();
-  const shown = useMemo(() => (query ? filterTree(tasks, query) : tasks), [tasks, query]);
+  const filtering = !!query || !!status;
+  const shown = useMemo(() => (filtering ? filterTree(tasks, query, status) : tasks), [tasks, query, status, filtering]);
   const toggle = (id: number) =>
     setOpen((o) => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
@@ -173,6 +176,20 @@ export function TaskListRail({ taskId, listId, onSelect, onCollapse }: Props) {
             className="w-full rounded-md border border-input bg-background pl-7 pr-2 py-1.5 text-xs outline-none focus:ring-2 focus:ring-primary/20"
           />
         </div>
+        <select
+          value={status}
+          onChange={(e) => setStatus(e.target.value)}
+          aria-label="Filter by status"
+          className={cn(
+            'w-full rounded-md border bg-card px-2 py-1.5 text-xs font-medium outline-none focus:ring-2 focus:ring-primary/20',
+            status ? 'border-primary/50 text-primary font-semibold' : 'border-input text-foreground',
+          )}
+        >
+          <option value="">All statuses</option>
+          {TASK_STATUSES.map((s) => (
+            <option key={s.key} value={s.key}>{s.label}</option>
+          ))}
+        </select>
       </div>
       <ul className="flex-1 overflow-y-auto scrollbar-thin py-1">
         {shown.length === 0 ? (
@@ -180,7 +197,7 @@ export function TaskListRail({ taskId, listId, onSelect, onCollapse }: Props) {
         ) : (
           shown.map((n) => (
             <Row key={n.taskId} node={n} depth={0} selectedId={taskId} open={open}
-              forceOpen={!!query} toggle={toggle} onSelect={onSelect} />
+              forceOpen={filtering} toggle={toggle} onSelect={onSelect} />
           ))
         )}
       </ul>

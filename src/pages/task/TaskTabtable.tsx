@@ -56,10 +56,13 @@ function countByStatus(nodes: SubTaskNode[], status: string): number {
 
 export interface MoveTaskPayload {
   taskId: string;
-  targetListId: string;
-  targetParentTaskId: string | null;
-  referenceTaskId: string;
-  isAbove: boolean;
+  /** Position mode: drop next to this task (list & parent are derived by the backend) */
+  referenceTaskId?: string;
+  isAbove?: boolean;
+  /** Append mode (no referenceTaskId): last task of this (empty) list */
+  targetListId?: string;
+  /** Append mode (no referenceTaskId): last subtask of this task */
+  targetParentTaskId?: string;
 }
 
 interface TaskTabTableProps {
@@ -148,6 +151,7 @@ export function TaskTabTable({
   const fs = useFullscreen();
   const dragRef = useRef<{ kind: 'list' | 'task'; id: string; taskListId: string; parentTaskId: string | null } | null>(null);
   const [overListId, setOverListId] = useState<string | null>(null);
+  const [armedListId, setArmedListId] = useState<string | null>(null); // list row draggable only via grip handle
 
   // ── A list we have not seen before opens by default; ones the user collapsed stay collapsed ──
   useEffect(() => {
@@ -269,6 +273,22 @@ export function TaskTabTable({
     setContextMenu({ type, item, listId, x: rect.right, y: rect.bottom });
   };
 
+  // Auto-scroll while dragging: near the top/bottom edge of the table the list scrolls on its own.
+  // dragover keeps firing (~every 50ms) even when the mouse is still, so no timer is needed.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const handleAutoScroll = (e: React.DragEvent) => {
+    const el = scrollRef.current;
+    if (!el || !dragRef.current) return;
+    const r = el.getBoundingClientRect();
+    const zone = Math.min(90, r.height / 3); // px from the edge where scrolling starts
+    const maxSpeed = 22;
+    if (e.clientY < r.top + zone) {
+      el.scrollTop -= Math.ceil(maxSpeed * Math.min(1, (r.top + zone - e.clientY) / zone));
+    } else if (e.clientY > r.bottom - zone) {
+      el.scrollTop += Math.ceil(maxSpeed * Math.min(1, (e.clientY - (r.bottom - zone)) / zone));
+    }
+  };
+
   // ── Drag & Drop (siblings tree se derive hote hain, render order untouched) ──
   const handleDragStart = (id: string, tlId: string, parentId: string | null) => {
     dragRef.current = { kind: 'task', id, taskListId: tlId, parentTaskId: parentId };
@@ -290,17 +310,12 @@ export function TaskTabTable({
     const list = lists.find(l => String(l.listId) === listId);
     const first = list?.tasks?.[0];
     if (!first) {
-      toast.info('Empty list — add a task first, then drag tasks next to it');
+      // empty list -> append mode
+      onMoveTask?.({ taskId: src.id, targetListId: listId });
       return;
     }
     if (String(first.taskId) === src.id) return;
-    onMoveTask?.({
-      taskId: src.id,
-      targetListId: listId,
-      targetParentTaskId: null,
-      referenceTaskId: String(first.taskId),
-      isAbove: true,
-    });
+    onMoveTask?.({ taskId: src.id, referenceTaskId: String(first.taskId), isAbove: true });
   };
 
   const handleDropList = (e: React.DragEvent, targetId: string, before: boolean) => {
@@ -339,14 +354,13 @@ export function TaskTabTable({
       const kids = target?.subTask || [];
       if (src.parentTaskId === targetId) return; // already its child
       setExpandedTasks(prev => new Set(prev).add(targetId)); // show the moved subtask
-      onMoveTask?.({
-        taskId: src.id,
-        targetListId: tlId,
-        targetParentTaskId: targetId,
-        // API needs a reference task: last child if any, else the parent itself
-        referenceTaskId: kids.length ? String(kids[kids.length - 1].taskId) : targetId,
-        isAbove: false,
-      });
+      if (kids.length) {
+        // parent already has subtasks -> position mode, below its last subtask
+        onMoveTask?.({ taskId: src.id, referenceTaskId: String(kids[kids.length - 1].taskId), isAbove: false });
+      } else {
+        // no subtasks yet -> append mode under the target
+        onMoveTask?.({ taskId: src.id, targetParentTaskId: targetId });
+      }
       return;
     }
 
@@ -364,13 +378,7 @@ export function TaskTabTable({
     }
 
     // different list / different parent
-    onMoveTask?.({
-      taskId: src.id,
-      targetListId: tlId,
-      targetParentTaskId: parentId,
-      referenceTaskId: targetId,
-      isAbove: before,
-    });
+    onMoveTask?.({ taskId: src.id, referenceTaskId: targetId, isAbove: before });
   };
 
   return (
@@ -392,7 +400,11 @@ export function TaskTabTable({
         <FullscreenButton on={fs.on} onToggle={fs.toggle} />
       </div>
 
-      <div className="overflow-auto scrollbar-thin flex-1 min-h-0">
+      <div
+        ref={scrollRef}
+        onDragOver={handleAutoScroll}
+        className="overflow-auto scrollbar-thin flex-1 min-h-0"
+      >
         <table className="w-full border-collapse text-sm">
           <thead className="sticky top-0 z-10">
             <tr className="bg-sidebar">
@@ -423,10 +435,11 @@ export function TaskTabTable({
                 return (
                   <React.Fragment key={`tl-${tl.listId}`}>
                     <tr
-                      draggable
+                      draggable={armedListId === listIdStr}
                       onClick={e => rootTasksForList.length > 0 && rowClick(e, () => toggleList(listIdStr))}
                       onContextMenu={e => handleContextMenu(e, 'list', tl)}
                       onDragStart={() => (dragRef.current = { kind: 'list', id: listIdStr, taskListId: listIdStr, parentTaskId: null })}
+                      onDragEnd={() => setArmedListId(null)}
                       onDragOver={e => {
                         e.preventDefault();
                         if (dragRef.current?.kind === 'task' && overListId !== listIdStr) setOverListId(listIdStr);
@@ -443,14 +456,21 @@ export function TaskTabTable({
                         handleDropList(e, listIdStr, e.clientY < rect.top + rect.height / 2);
                       }}
                       className={cn(
-                        'cursor-grab border-b border-border group bg-gradient-to-r from-primary/[0.10] via-primary/[0.04] to-transparent',
+                        'border-b border-border group bg-gradient-to-r from-primary/[0.10] via-primary/[0.04] to-transparent',
                         tlIdx > 0 && 'border-t-2 border-t-border',
                         overListId === listIdStr && '[&>td]:bg-primary/15 [&>td]:shadow-[inset_0_0_0_1.5px_hsl(var(--primary))]',
                       )}
                     >
                       <td className="px-3 py-2.5 border-l-4 border-l-primary">
                         <div className="flex items-center gap-2">
-                          <GripVertical size={13} className="text-muted-foreground/40 flex-shrink-0" />
+                          <span
+                            onMouseDown={() => setArmedListId(listIdStr)}
+                            onMouseUp={() => setArmedListId(null)}
+                            className="flex-shrink-0 cursor-grab active:cursor-grabbing"
+                            title="Drag to move"
+                          >
+                            <GripVertical size={13} className="text-muted-foreground/40" />
+                          </span>
                           {rootTasksForList.length > 0 ? (
                             <button onClick={() => toggleList(listIdStr)} className="flex-shrink-0 text-slate-500 hover:text-slate-700">
                               {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
