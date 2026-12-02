@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Clock, Loader2, MoreVertical, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { Clock, Info, Loader2, MoreVertical,Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { Button } from '@/components/ui/button';
@@ -171,6 +171,12 @@ export function WorklogsTab({ taskId, projectId, onCount }: { taskId: number; pr
 
   // only (non-observer) task members can add; unknown role / member list -> show it and let the server (401) decide
   const canLog = !isObserver(me.role) && (me.userId == null || members.length === 0 || members.some((m) => m.id === me.userId));
+  // why the "Log work" button is hidden, told to the user instead of leaving them guessing
+  const blockedReason = canLog
+    ? ''
+    : isObserver(me.role)
+      ? 'You are an Observer in this project, so you can only view work logs. Ask a project owner or manager to change your role.'
+      : 'Only contributors of this task can log work. Ask to be added under “Task Contributors”, then refresh the page.';
   const canEdit = (l: Worklog) => me.userId != null && l.user?.userId === me.userId;
   const canDelete = (l: Worklog) => canEdit(l) || isPrivileged(me.role);
 
@@ -254,6 +260,14 @@ export function WorklogsTab({ taskId, projectId, onCount }: { taskId: number; pr
         </div>
       </div>
       {badRange && <p className="text-xs text-destructive">“From” can’t be after “To”.</p>}
+      {blockedReason && (
+        <div role="note" className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200">
+          <Info className="mt-px h-4 w-4 shrink-0" />
+          <p>
+            <span className="font-bold">You can’t log work on this task.</span> {blockedReason}
+          </p>
+        </div>
+      )}
 
       {loading && !data.worklogs.length ? (
         <div className="py-10 text-center text-xs text-muted-foreground"><Loader2 className="mr-1 inline h-4 w-4 animate-spin" /> Loading work logs…</div>
